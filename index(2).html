@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Two-Sided Notes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Special+Elite&family=VT323&display=swap" rel="stylesheet">
+<style>
+  :root { --ink:#2b2118; --paper:#e9dcc0; --edge:#2b2118; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: 'Special Elite', 'Courier New', monospace;
+    color: var(--ink);
+    display: flex;
+    background: var(--paper);
+  }
+  .tabs { display: none; }
+  .side {
+    flex: 1 1 50%;
+    min-width: 0;
+    position: relative;
+    height: 100%;
+    overflow-y: auto;
+    padding: 18px 16px 110px;
+    background-color: var(--bg, #f4c86a);
+    background-image: radial-gradient(rgba(43,33,24,.18) 1px, transparent 1.2px);
+    background-size: 14px 14px;
+    transition: background-color .25s;
+  }
+  #left { border-right: 5px solid var(--edge); }
+  .title { font-family:'VT323',monospace; font-size:2rem; margin:0 0 14px; letter-spacing:1px; }
+  .palette { position: sticky; top: 0; z-index: 5; float: right; margin: -6px 0 0 8px; }
+  .palette summary {
+    list-style: none; cursor: pointer;
+    font-family:'VT323',monospace; font-size:1.2rem;
+    padding: 2px 10px; background:#fff8e4;
+    border: 2px solid var(--edge); box-shadow: 3px 3px 0 var(--edge);
+    user-select: none;
+  }
+  .palette summary::-webkit-details-marker { display: none; }
+  .palette .menu {
+    position: absolute; right: 0; top: 36px;
+    display: grid; grid-template-columns: repeat(3, 30px); gap: 8px;
+    padding: 10px; background:#fff8e4;
+    border: 2px solid var(--edge); box-shadow: 4px 4px 0 var(--edge);
+  }
+  .swatch { width:30px; height:30px; border:2px solid var(--edge); cursor:pointer; padding:0; }
+  .swatch:focus-visible { outline: 3px solid var(--ink); outline-offset: 1px; }
+  .notes {
+    clear: both;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 16px;
+  }
+  .note {
+    position: relative;
+    aspect-ratio: 1;
+    min-height: 130px;
+    background: var(--c);
+    border: 2px solid var(--edge);
+    box-shadow: 4px 4px 0 var(--edge);
+    padding: 22px 8px 8px;
+    transform: rotate(var(--r, 0deg));
+  }
+  .note textarea {
+    width: 100%; height: 100%;
+    border: 0; resize: none; background: transparent;
+    font: inherit; font-size: 16px; line-height: 1.25; color: var(--ink);
+  }
+  .note textarea:focus { outline: none; }
+  .note .del {
+    position: absolute; top: 0; right: 2px;
+    border: 0; background: none;
+    font-family:'VT323',monospace; font-size:1.6rem;
+    cursor: pointer; color: var(--ink); line-height: 1;
+    padding: 0 6px; z-index: 2;
+  }
+  .note .del:hover { color: #b3261e; }
+  .note::before {
+    content:''; position:absolute; top:0; left:0; right:0; height:16px;
+    border-bottom: 2px solid var(--edge);
+    background: repeating-linear-gradient(90deg, rgba(43,33,24,.15) 0 6px, transparent 6px 12px);
+  }
+  .add {
+    position: fixed; bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+    width: 64px; height: 64px;
+    font-family:'VT323',monospace; font-size:3rem; line-height:1;
+    background:#fff8e4; color: var(--ink);
+    border: 3px solid var(--edge); box-shadow: 5px 5px 0 var(--edge);
+    cursor: pointer; z-index: 10;
+  }
+  .add:active { transform: translate(4px,4px); box-shadow: 1px 1px 0 var(--edge); }
+  .add.l { left: 20px; }
+  .add.r { right: 20px; }
+
+  /* Phone: one person at a time, switched with tabs */
+  @media (max-width: 700px) {
+    body { flex-direction: column; height: 100dvh; }
+    html { height: 100dvh; }
+    .tabs {
+      display: flex; flex: 0 0 auto;
+      padding-top: env(safe-area-inset-top, 0px);
+      background: var(--paper);
+      border-bottom: 4px solid var(--edge);
+    }
+    .tabs button {
+      flex: 1; padding: 10px 0;
+      font-family:'VT323',monospace; font-size:1.6rem;
+      background: #fff8e4; color: var(--ink);
+      border: 0; border-right: 3px solid var(--edge);
+      cursor: pointer;
+    }
+    .tabs button:last-child { border-right: 0; }
+    .tabs button.on { background: var(--ink); color: #fff8e4; }
+    .side { display: none; flex: 1 1 auto; height: auto; min-height: 0; border-right: 0 !important; }
+    .side.on { display: block; }
+    .title { display: none; }
+    .notes { grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    .add.l, .add.r { left: auto; right: 20px; display: none; }
+    body.show-left .add.l { display: block; }
+    body.show-right .add.r { display: block; }
+  }
+
+  .note canvas { width:100%; height:100%; display:block; touch-action:none; background:rgba(255,255,255,.35); cursor:crosshair; }
+  .note .clr { position:absolute; top:0; left:2px; border:0; background:none; font-family:'VT323',monospace; font-size:1.2rem; cursor:pointer; color:var(--ink); padding:0 6px; z-index:2; line-height:1.4; }
+  .add.draw { font-size: 2rem; }
+  @media (min-width: 701px) { .add.draw.l { left: 96px; } .add.draw.r { right: 96px; } }
+  @media (max-width: 700px) { .add.draw.l, .add.draw.r { left: auto; right: 96px; } }
+  @media (prefers-reduced-motion: reduce) { .side { transition: none; } }
+</style>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+</head>
+<body class="show-left">
+
+<div class="tabs">
+  <button id="tab-left" class="on" type="button">Jayanth</button>
+  <button id="tab-right" type="button">Trisha</button>
+</div>
+
+<section class="side on" id="left" aria-label="Jayanth notes">
+  <details class="palette">
+    <summary>Color</summary>
+    <div class="menu" data-side="left"></div>
+  </details>
+  <h1 class="title">Jayanth</h1>
+  <div class="notes" data-side="left"></div>
+</section>
+
+<section class="side" id="right" aria-label="Trisha notes">
+  <details class="palette">
+    <summary>Color</summary>
+    <div class="menu" data-side="right"></div>
+  </details>
+  <h1 class="title">Trisha</h1>
+  <div class="notes" data-side="right"></div>
+</section>
+
+<button class="add l" data-side="left" aria-label="Add note for Jayanth">+</button>
+<button class="add r" data-side="right" aria-label="Add note for Trisha">+</button>
+<button class="add draw l" data-side="left" data-kind="draw" aria-label="Add drawing for Jayanth">&#9998;</button>
+<button class="add draw r" data-side="right" data-kind="draw" aria-label="Add drawing for Trisha">&#9998;</button>
+
+<script>
+(function () {
+  var COLORS = ['#f4c86a', '#ef8f6b', '#e26f7a', '#7fc4a8', '#7db3d9', '#b9a3d6'];
+  var NOTE_COLORS = ['#fff3a3', '#ffd1a1', '#ffb7c5', '#b8f0d4', '#bfe3ff', '#e1cdfa'];
+  var KEY = 'retro-split-notes-v2';
+  var colors = { left: COLORS[0], right: COLORS[3] };
+  var els = {};          // id -> {box, ta, data}
+  var store = null;      // adapter (db or local)
+  var pendingFocus = null;
+
+  /* ---------- storage adapters ---------- */
+  function localStore() {
+    var data = { colors: colors, notes: {} };
+    try { var s = JSON.parse(localStorage.getItem(KEY)); if (s && s.notes) data = s; } catch (e) {}
+    function persist() { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {} }
+    return {
+      synced: false,
+      init: function (h) {
+        h.colors(data.colors || colors);
+        Object.keys(data.notes).forEach(function (id) { h.added(id, data.notes[id]); });
+      },
+      add: function (n) { var id = 'n' + Date.now() + Math.random().toString(36).slice(2, 6); data.notes[id] = n; persist(); return id; },
+      set: function (id, f) { Object.assign(data.notes[id], f); persist(); },
+      del: function (id) { delete data.notes[id]; persist(); },
+      color: function (side, c) { data.colors = Object.assign({}, data.colors, (function(){var o={};o[side]=c;return o;})()); persist(); },
+      commit: function (h) { /* local: caller already rendered */ }
+    };
+  }
+
+  function dbStore(db) {
+    var col = db.collection('notes');
+    var cfg = db.doc('settings/colors');
+    return {
+      synced: true,
+      init: function (h) {
+        cfg.onSnapshot(function (s) { if (s.exists) h.colors(s.data()); });
+        col.onSnapshot(function (snap) {
+          snap.docChanges().forEach(function (ch) {
+            if (ch.type === 'removed') h.removed(ch.doc.id);
+            else if (ch.type === 'added') h.added(ch.doc.id, ch.doc.data());
+            else h.modified(ch.doc.id, ch.doc.data());
+          });
+        }, function () { banner('Sync error \u2014 changes may not save'); });
+      },
+      add: function (n) { var ref = col.doc(); ref.set(n).catch(function () { banner('Could not save note (no write access?)'); }); return ref.id; },
+      set: function (id, f) { col.doc(id).update(f).catch(function () {}); },
+      del: function (id) { col.doc(id).delete().catch(function () {}); },
+      color: function (side, c) { var o = {}; o[side] = c; cfg.set(Object.assign({}, colors, o)).catch(function () {}); }
+    };
+  }
+
+  function banner(msg) {
+    var b = document.getElementById('banner');
+    if (!b) {
+      b = document.createElement('div'); b.id = 'banner';
+      b.style.cssText = 'position:fixed;left:50%;bottom:6px;transform:translateX(-50%);z-index:20;background:#fff8e4;border:2px solid #2b2118;padding:2px 10px;font-size:.8rem;max-width:90vw;text-align:center';
+      document.body.appendChild(b);
+    }
+    b.textContent = msg;
+  }
+
+  /* ---------- rendering ---------- */
+  function applyColors() {
+    ['left', 'right'].forEach(function (s) {
+      document.getElementById(s).style.setProperty('--bg', colors[s]);
+    });
+  }
+
+  function paint(cv, url) {
+    var ctx = cv.getContext('2d');
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    if (!url) return;
+    var im = new Image();
+    im.onload = function () { ctx.drawImage(im, 0, 0, cv.width, cv.height); };
+    im.src = url;
+  }
+
+  function makeCanvas(id, n) {
+    var cv = document.createElement('canvas');
+    cv.width = 300; cv.height = 300;
+    cv.setAttribute('aria-label', 'Drawing');
+    var ctx = cv.getContext('2d');
+    ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#2b2118';
+    if (n.img) paint(cv, n.img);
+    var down = false, last = null;
+    function pos(e) {
+      var r = cv.getBoundingClientRect();
+      return { x: (e.clientX - r.left) * cv.width / r.width, y: (e.clientY - r.top) * cv.height / r.height };
+    }
+    cv.addEventListener('pointerdown', function (e) {
+      down = true; if (els[id]) els[id].drawing = true;
+      last = pos(e);
+      try { cv.setPointerCapture(e.pointerId); } catch (x) {}
+      ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(last.x + 0.01, last.y); ctx.stroke();
+      e.preventDefault();
+    });
+    cv.addEventListener('pointermove', function (e) {
+      if (!down) return;
+      var p = pos(e);
+      ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+      last = p; e.preventDefault();
+    });
+    function end() {
+      if (!down) return;
+      down = false;
+      var url = cv.toDataURL('image/png');
+      if (els[id]) { els[id].drawing = false; els[id].img = url; }
+      store.set(id, { img: url });
+    }
+    cv.addEventListener('pointerup', end);
+    cv.addEventListener('pointercancel', end);
+    return cv;
+  }
+
+  function makeText(id, n) {
+    var ta = n.kind === 'draw' ? makeCanvas(id, n) : makeText(id, n);
+    return ta;
+  }
+
+  function createNote(id, n) {
+    var d = document.createElement('div');
+    d.className = 'note';
+    d.style.setProperty('--c', n.c);
+    d.style.setProperty('--r', n.r + 'deg');
+    var ta = n.kind === 'draw' ? makeCanvas(id, n) : makeText(id, n);
+    var del = document.createElement('button');
+    del.className = 'del';
+    del.textContent = '\u00d7';
+    del.setAttribute('aria-label', 'Delete note');
+    del.addEventListener('click', function () {
+      store.del(id);
+      if (!store.synced) removeNote(id);
+    });
+    d.appendChild(del); d.appendChild(ta);
+    if (n.kind === 'draw') {
+      var clr = document.createElement('button');
+      clr.className = 'clr'; clr.textContent = 'clear';
+      clr.setAttribute('aria-label', 'Clear drawing');
+      clr.addEventListener('click', function () { paint(ta, ''); if (els[id]) els[id].img = ''; store.set(id, { img: '' }); });
+      d.appendChild(clr);
+    }
+    els[id] = { box: d, ta: ta, ts: n.ts || 0, kind: n.kind || 'text', img: n.img || '' };
+    return d;
+  }
+
+  function insertNote(id, n) {
+    if (els[id]) return updateNote(id, n);
+    var box = createNote(id, n);
+    var wrap = document.querySelector('.notes[data-side="' + n.side + '"]');
+    var before = null;
+    Array.prototype.some.call(wrap.children, function (ch) {
+      var other = ch.__id && els[ch.__id];
+      if (other && other.ts > (n.ts || 0)) { before = ch; return true; }
+    });
+    box.__id = id;
+    wrap.insertBefore(box, before);
+    if (pendingFocus === id) {
+      pendingFocus = null;
+      els[id].ta.focus();
+      box.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+  }
+
+  function updateNote(id, n) {
+    var e = els[id]; if (!e) return insertNote(id, n);
+    if (e.kind === 'draw') { if (!e.drawing && (n.img || '') !== e.img) { e.img = n.img || ''; paint(e.ta, e.img); } return; }
+    if (document.activeElement !== e.ta && e.ta.value !== (n.t || '')) e.ta.value = n.t || '';
+  }
+
+  function removeNote(id) {
+    var e = els[id]; if (!e) return;
+    e.box.remove(); delete els[id];
+  }
+
+  var handlers = {
+    added: insertNote, modified: updateNote, removed: removeNote,
+    colors: function (c) { colors = { left: c.left || colors.left, right: c.right || colors.right }; applyColors(); }
+  };
+
+  /* ---------- UI wiring ---------- */
+  document.querySelectorAll('.menu').forEach(function (m) {
+    var side = m.dataset.side;
+    COLORS.forEach(function (c) {
+      var b = document.createElement('button');
+      b.className = 'swatch';
+      b.style.background = c;
+      b.setAttribute('aria-label', 'Set ' + (side === 'left' ? 'Jayanth' : 'Trisha') + ' color ' + c);
+      b.addEventListener('click', function () {
+        colors[side] = c; applyColors();
+        if (store) store.color(side, c);
+        m.closest('details').removeAttribute('open');
+      });
+      m.appendChild(b);
+    });
+  });
+
+  document.querySelectorAll('.add').forEach(function (b) {
+    b.addEventListener('click', function () {
+      if (!store) return;
+      var side = b.dataset.side;
+      var n = {
+        side: side, t: '',
+        c: NOTE_COLORS[Math.floor(Math.random() * NOTE_COLORS.length)],
+        r: (Math.random() * 4 - 2).toFixed(1),
+        ts: Date.now(),
+        kind: b.dataset.kind || 'text', img: ''
+      };
+      var id = store.add(n);
+      if (store.synced) { pendingFocus = id; } else { pendingFocus = id; insertNote(id, n); }
+    });
+  });
+
+  function showSide(side) {
+    var other = side === 'left' ? 'right' : 'left';
+    document.getElementById(side).classList.add('on');
+    document.getElementById(other).classList.remove('on');
+    document.getElementById('tab-' + side).classList.add('on');
+    document.getElementById('tab-' + other).classList.remove('on');
+    document.body.classList.remove('show-' + other);
+    document.body.classList.add('show-' + side);
+  }
+  document.getElementById('tab-left').addEventListener('click', function () { showSide('left'); });
+  document.getElementById('tab-right').addEventListener('click', function () { showSide('right'); });
+
+  /* ---------- start: local first, upgrade to sync when db is available ---------- */
+  applyColors();
+  var local = localStore();
+  store = local;
+  local.init(handlers);
+
+  // ===== PASTE YOUR FIREBASE CONFIG HERE =====
+  var FIREBASE_CONFIG = {
+    apiKey: "AIzaSyDArrH3djk2_JMh05RiSDvRTNYcarouCtk",
+    authDomain: "lovepost-2be54.firebaseapp.com",
+    projectId: "lovepost-2be54",
+    appId: "1:421659072711:web:f6ec9c0b05139c76ba06e2"
+  };
+  // ===========================================
+  if (window.firebase && FIREBASE_CONFIG.projectId !== "PASTE_ME") {
+    try {
+      firebase.initializeApp(FIREBASE_CONFIG);
+      var fdb = firebase.firestore();
+      var leftovers = Object.keys(els).map(function (id) {
+        return { side: els[id].box.parentNode.dataset.side, t: els[id].ta.value || '', kind: els[id].kind || 'text', img: els[id].img || '', c: els[id].box.style.getPropertyValue('--c'), r: parseFloat(els[id].box.style.getPropertyValue('--r')) || 0, ts: els[id].ts };
+      });
+      Object.keys(els).forEach(removeNote);
+      store = dbStore(fdb);
+      store.init(handlers);
+      leftovers.forEach(function (n) { if (n.t || n.img) store.add(n); });
+      try { localStorage.removeItem(KEY); } catch (e) {}
+    } catch (e) { banner('Sync setup failed \u2014 saved on this device only'); }
+  } else {
+    banner('Not connected to a database \u2014 saved on this device only');
+  }
+})();
+</script>
+</body>
+</html>
